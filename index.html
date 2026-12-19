@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playfair Cipher: Study and Interactive Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8eeea;--ink:#1b2b34;--line:#b9c7c0;--card:#f6f9f7;--acc:#a8322a;--mut:#51636b}
+@media (prefers-color-scheme:dark){:root{--bg:#14201f;--ink:#e3ece7;--line:#33473f;--card:#1b2b29;--acc:#ec7b6e;--mut:#9fb3aa}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "IBM Plex Serif",Georgia,serif;
+background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:32px 32px;background-attachment:fixed}
+main{max-width:860px;margin:0 auto;padding:24px 18px 60px}
+header{padding:34px 0 8px}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.1;margin:0 0 8px}
+h2{font-size:1.5rem;margin:0 0 10px}
+h3{font-size:1.1rem;margin:18px 0 4px}
+.sub{color:var(--mut);margin:0;max-width:60ch}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5;border-bottom:1px solid var(--line)}
+nav button{font:inherit;font-size:.9rem;padding:6px 12px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:2px}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+section{display:none;background:var(--card);border:1px solid var(--ink);padding:22px}
+section.on{display:block}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,textarea{width:100%;font:1rem "IBM Plex Mono",monospace;padding:9px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.btn{font:inherit;padding:9px 18px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;border-radius:2px}
+.btn.alt{background:transparent;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(5,52px);gap:0;margin:14px 0;width:max-content;border:2px solid var(--ink)}
+.grid div{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font:600 1.3rem "IBM Plex Mono",monospace;border:1px solid var(--line)}
+.grid div.hl{background:var(--acc);color:var(--bg)}
+.out{font:600 1.15rem "IBM Plex Mono",monospace;word-break:break-all;padding:10px;border-left:4px solid var(--acc);background:var(--bg);min-height:2.6em}
+table{border-collapse:collapse;width:100%;font-size:.92rem;display:block;overflow-x:auto}
+td,th{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+code,.m{font-family:"IBM Plex Mono",monospace;font-size:.92em}
+.steps li{margin:3px 0}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:600}
+.err{color:var(--acc);font-weight:600}
+.note{border-left:4px solid var(--acc);padding:4px 12px;background:var(--bg);margin:12px 0}
+footer{margin-top:28px;color:var(--mut);font-size:.85rem}
+@media (max-width:420px){.grid{grid-template-columns:repeat(5,44px)}.grid div{width:44px;height:44px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>The Playfair Cipher</h1>
+<p class="sub">A digraph substitution cipher: how it works, how it breaks, and a working encryptor and decryptor. Information Security course project.</p>
+</header>
+<nav role="tablist" id="tabs"></nav>
+
+<section id="tool">
+<h2>Interactive tool</h2>
+<label for="key">Key (letters only, J is treated as I)</label>
+<input id="key" value="MONARCHY" autocomplete="off">
+<label for="txt">Text</label>
+<textarea id="txt" rows="3">Instruments</textarea>
+<div class="row">
+<button class="btn" id="enc">Encrypt</button>
+<button class="btn alt" id="dec">Decrypt</button>
+<button class="btn alt" id="swap">Use result as input</button>
+</div>
+<div id="msg" class="err" role="alert"></div>
+<h3>Key square</h3>
+<div class="grid" id="grid" aria-label="5 by 5 key square"></div>
+<h3>Result</h3>
+<div class="out" id="out" aria-live="polite"></div>
+<h3>Step by step</h3>
+<ol class="steps" id="steps"></ol>
+<p class="note">Decryption returns the padding letters (X) exactly as encrypted. Remove them by reading the text in context.</p>
+</section>
+
+<section id="how">
+<h2>How the algorithm works</h2>
+<p>The Playfair cipher encrypts <b>pairs of letters (digraphs)</b> instead of single letters. It was invented by Charles Wheatstone in 1854 and promoted by Lord Playfair, whose name it carries.</p>
+<h3>1. Build the key square</h3>
+<p>Write the keyword into a 5×5 grid, skipping repeated letters, then fill the rest with the remaining alphabet. I and J share one cell. With key <code>MONARCHY</code> the square is:</p>
+<div class="grid" style="margin:10px 0" id="g2"></div>
+<h3>2. Prepare the plaintext</h3>
+<ul><li>Remove spaces and punctuation, convert J to I.</li>
+<li>Split into pairs. If both letters of a pair are the same, insert <code>X</code> between them (HELLO becomes HE LX LO).</li>
+<li>If the length is odd, append <code>X</code> to the last letter.</li></ul>
+<h3>3. Apply the three rules to every pair</h3>
+<table><tr><th>Case</th><th>Encrypt</th><th>Decrypt</th><th>Example (MONARCHY)</th></tr>
+<tr><td>Same row</td><td>Take the letter to the right (wrap around)</td><td>Take the letter to the left</td><td>AR becomes RM</td></tr>
+<tr><td>Same column</td><td>Take the letter below (wrap around)</td><td>Take the letter above</td><td>MU becomes CM</td></tr>
+<tr><td>Rectangle</td><td>Swap columns: take the corner in your own row</td><td>Same rule (it is symmetric)</td><td>IN becomes GA</td></tr></table>
+<h3>Worked example</h3>
+<p>Plaintext <code>INSTRUMENTS</code> with key <code>MONARCHY</code>: pairs IN ST RU ME NT SX, ciphertext <code>GA TL MZ CL RQ XA</code>. Try it in the tool tab.</p>
+<h3>Complexity</h3>
+<p>Keyspace is 25! ≈ 1.55 × 10²⁵ (about 2⁸⁴ keys), but the effective strength is far lower because the structure of the cipher leaks information.</p>
+</section>
+
+<section id="lim">
+<h2>Limitations and drawbacks</h2>
+<ul>
+<li><b>Only 600 digraphs.</b> There are 25×24 = 600 possible pairs, so the ciphertext has a very uneven digraph distribution that mirrors the language.</li>
+<li><b>Reciprocal pairs.</b> If AB encrypts to XY, then BA encrypts to YX. This pattern is easy to spot.</li>
+<li><b>No letter maps to itself.</b> A pair never encrypts to a pair containing either of its own letters, which removes many candidates.</li>
+<li><b>Ambiguous padding.</b> The inserted X, the I/J merge and the odd-length filler make decryption not always exact.</li>
+<li><b>Single fixed square.</b> The same plaintext pair always gives the same ciphertext pair (it is monoalphabetic over digraphs), so repetition leaks structure.</li>
+<li><b>Weak key habits.</b> Short dictionary keywords shrink the real keyspace to a tiny fraction of 25!.</li>
+<li><b>Manual only.</b> No diffusion or key schedule, so it cannot meet modern security goals such as confusion and diffusion.</li>
+</ul>
+</section>
+
+<section id="atk">
+<h2>Attacks on Playfair</h2>
+<h3>Brute force</h3>
+<p>Trying all 25! squares is not feasible by hand or by simple software, but a dictionary attack over likely keywords (names, military terms) is cheap. A keyword of 8 to 10 letters is found almost instantly with a word list.</p>
+<h3>Digraph frequency analysis</h3>
+<p>Single-letter frequency analysis fails, because there are 600 symbols instead of 25. Digraph analysis works once the ciphertext is long (roughly 100 to 200+ letters). Common English digraphs (TH, HE, IN, ER, AN) map to the most common ciphertext digraphs. Paste ciphertext below to see the most frequent pairs and the reciprocal pairs.</p>
+<label for="ct">Ciphertext to analyse</label>
+<textarea id="ct" rows="3"></textarea>
+<div class="row"><button class="btn" id="an">Analyse digraphs</button></div>
+<div id="anout"></div>
+<h3>Known-plaintext attack</h3>
+<p>Each known plaintext/ciphertext pair gives geometric constraints on the square (same row, same column or rectangle). With a few dozen known pairs, most of the square can be rebuilt, and the rest is found by trial.</p>
+<h3>Probable-word (crib) attack</h3>
+<p>Guess a word such as "ATTACK" or a standard header. Because pairs align on 2-letter boundaries, each guess gives constraints. Letters that never map to themselves rule out wrong alignments quickly.</p>
+<h3>Hill climbing and simulated annealing</h3>
+<p>The standard modern attack. Start with a random square, swap letters, and keep changes that make the decrypted text score better on bigram or quadgram statistics. This breaks typical Playfair messages in seconds on a laptop.</p>
+<h3>Shotgun hill climbing</h3>
+<p>Run many hill climbs from random starting squares and keep the best, avoiding local maxima.</p>
+</section>
+
+<section id="ctr">
+<h2>Countermeasures</h2>
+<table><tr><th>Attack</th><th>Countermeasure</th></tr>
+<tr><td>Dictionary / brute force</td><td>Use a long, random, non-dictionary key (a fully random permutation of the 25 letters), and do not reuse keys</td></tr>
+<tr><td>Digraph frequency analysis</td><td>Keep messages short, change keys often, compress or pre-scramble the text, remove common digraph patterns before encrypting</td></tr>
+<tr><td>Known-plaintext / crib</td><td>Avoid stereotyped headers and signatures, use nulls, never reuse a key on predictable text</td></tr>
+<tr><td>Hill climbing</td><td>Playfair cannot withstand this. Use it only for education, and switch to AES-GCM or ChaCha20-Poly1305 in practice</td></tr>
+<tr><td>Padding and I/J ambiguity</td><td>Agree on a fixed padding scheme and an unused filler letter</td></tr>
+<tr><td>Structural weaknesses</td><td>Use stronger variants such as Two-Square, Four-Square or Double Playfair, or combine with transposition (a product cipher)</td></tr></table>
+<p class="note">The honest conclusion: Playfair is a good teaching cipher, but no countermeasure makes it secure against computers. Real systems use modern block and stream ciphers.</p>
+</section>
+
+<section id="app">
+<h2>Real-life applications</h2>
+<ul>
+<li><b>British Army, Boer War and early WWI:</b> field cipher for tactical messages, chosen because it could be used quickly without equipment and was strong against hand cryptanalysis of the time.</li>
+<li><b>WWII:</b> used by British forces and by Australian coastwatchers in the Pacific. The message that helped save the crew of PT-109 (John F. Kennedy) was sent in Playfair.</li>
+<li><b>Puzzles and education:</b> taught in cryptography courses, used in escape rooms, geocaching and the American Cryptogram Association.</li>
+<li><b>Historical significance:</b> the first practical digraph cipher, and the ancestor of ideas used in later ciphers such as the Hill cipher and the Four-Square cipher.</li>
+</ul>
+<p>It is not used in modern secure communication.</p>
+<h3>Variants</h3>
+<ul><li><b>Two-Square (double Playfair):</b> two squares side by side or stacked.</li>
+<li><b>Four-Square:</b> four squares, two for plaintext and two keyed for ciphertext.</li>
+<li><b>6×6 Playfair:</b> adds digits, so no I/J merge.</li></ul>
+</section>
+
+<section id="viva">
+<h2>Viva questions and answers</h2>
+<details><summary>Who invented it, and why is it called Playfair?</summary><p>Charles Wheatstone invented it in 1854. Lord Playfair promoted it to the British government, so it carries his name.</p></details>
+<details><summary>Is it a substitution or a transposition cipher?</summary><p>Substitution, specifically a polygraphic (digraph) substitution cipher.</p></details>
+<details><summary>Why are I and J merged?</summary><p>The English alphabet has 26 letters and the grid has 25 cells, so one letter is dropped by merging.</p></details>
+<details><summary>What is the keyspace?</summary><p>25! ≈ 1.55 × 10²⁵ possible squares, but real keywords are far fewer.</p></details>
+<details><summary>Why is it harder than Caesar or monoalphabetic ciphers?</summary><p>It hides single-letter frequencies because it works on pairs, so there are 600 possible digraphs instead of 26 letters.</p></details>
+<details><summary>What happens when a pair has the same letters?</summary><p>An X is inserted between them (HELLO becomes HE LX LO). If the pair is XX, another filler such as Q is used.</p></details>
+<details><summary>Can a letter encrypt to itself?</summary><p>No. A ciphertext pair never has a letter in the same position as its plaintext pair, and this weakness helps attackers.</p></details>
+<details><summary>How is it broken?</summary><p>Digraph frequency analysis, known-plaintext or crib attacks, and automated hill climbing or simulated annealing.</p></details>
+<details><summary>Why does the rectangle rule decrypt with the same rule?</summary><p>Swapping the columns is its own inverse, so applying it twice returns the original pair.</p></details>
+<details><summary>Is it secure today?</summary><p>No. It is broken by computers in seconds. Use AES or ChaCha20 instead.</p></details>
+</section>
+
+<footer>Built for the Information Security course. All encryption runs locally in your browser and nothing is sent anywhere.</footer>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const tabs=[["tool","Tool"],["how","How it works"],["lim","Limitations"],["atk","Attacks"],["ctr","Countermeasures"],["app","Applications"],["viva","Viva Q&A"]];
+tabs.forEach(([id,l],i)=>{const b=document.createElement("button");b.textContent=l;b.setAttribute("role","tab");b.dataset.t=id;b.onclick=()=>show(id);$("tabs").appendChild(b)});
+function show(id){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===id));
+document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===id));location.hash=id;window.scrollTo(0,0)}
+show((location.hash||"#tool").slice(1)in{tool:1,how:1,lim:1,atk:1,ctr:1,app:1,viva:1}?(location.hash||"#tool").slice(1):"tool");
+
+const AL="ABCDEFGHIKLMNOPQRSTUVWXYZ";
+const clean=s=>s.toUpperCase().replace(/J/g,"I").replace(/[^A-Z]/g,"");
+function square(key){let seen="";for(const c of clean(key)+AL)if(!seen.includes(c))seen+=c;return seen}
+function pos(sq,c){const i=sq.indexOf(c);return[Math.floor(i/5),i%5]}
+function drawGrid(el,sq,hl=[]){el.innerHTML="";[...sq].forEach(c=>{const d=document.createElement("div");d.textContent=c;if(hl.includes(c))d.className="hl";el.appendChild(d)})}
+function pairs(t){const p=[];let i=0;while(i<t.length){let a=t[i],b=t[i+1];if(b===undefined){b=a==="X"?"Q":"X";p.push(a+b);break}
+if(a===b){b=a==="X"?"Q":"X";p.push(a+b);i+=1}else{p.push(a+b);i+=2}}return p}
+function trans(sq,pr,d){const[r1,c1]=pos(sq,pr[0]),[r2,c2]=pos(sq,pr[1]);let a,b,rule;
+if(r1===r2){rule="same row";a=sq[r1*5+(c1+d+5)%5];b=sq[r2*5+(c2+d+5)%5]}
+else if(c1===c2){rule="same column";a=sq[((r1+d+5)%5)*5+c1];b=sq[((r2+d+5)%5)*5+c2]}
+else{rule="rectangle";a=sq[r1*5+c2];b=sq[r2*5+c1]}return[a+b,rule]}
+function run(d){const key=clean($("key").value),raw=clean($("txt").value);$("msg").textContent="";
+if(!key){$("msg").textContent="Enter a key with at least one letter.";return}
+if(!raw){$("msg").textContent="Enter some text containing letters.";return}
+const sq=square(key);drawGrid($("grid"),sq);
+let pr;if(d===1)pr=pairs(raw);else{if(raw.length%2){$("msg").textContent="Ciphertext must have an even number of letters.";return}pr=raw.match(/../g)}
+const outs=[];$("steps").innerHTML="";
+pr.forEach(p=>{if(d===-1&&p[0]===p[1]){$("msg").textContent="Invalid ciphertext: pair "+p+" has two identical letters.";}
+const[o,rule]=trans(sq,p,d);outs.push(o);const li=document.createElement("li");li.textContent=p+" ("+rule+") gives "+o;$("steps").appendChild(li)});
+$("out").textContent=outs.join(" ");$("out").dataset.v=outs.join("")}
+$("enc").onclick=()=>run(1);$("dec").onclick=()=>run(-1);
+$("swap").onclick=()=>{if($("out").dataset.v){$("txt").value=$("out").dataset.v}};
+$("key").oninput=()=>drawGrid($("grid"),square($("key").value));
+drawGrid($("grid"),square("MONARCHY"));drawGrid($("g2"),square("MONARCHY"));
+
+const EN=["TH","HE","IN","ER","AN","RE","ND","ON","EN","AT"];
+$("an").onclick=()=>{const t=clean($("ct").value),o=$("anout");if(t.length<4){o.innerHTML='<p class="err">Paste at least a few words of ciphertext.</p>';return}
+const f={};for(let i=0;i+1<t.length;i+=2){const p=t.substr(i,2);f[p]=(f[p]||0)+1}
+const top=Object.entries(f).sort((a,b)=>b[1]-a[1]).slice(0,10);const n=Object.values(f).reduce((a,b)=>a+b,0);
+const rec=Object.keys(f).filter(p=>p<p[1]+p[0]&&f[p[1]+p[0]]).map(p=>p+" / "+p[1]+p[0]);
+let h="<table><tr><th>Rank</th><th>Digraph</th><th>Count</th><th>Share</th><th>Likely English digraph</th></tr>";
+top.forEach(([p,c],i)=>h+=`<tr><td>${i+1}</td><td class="m">${p}</td><td>${c}</td><td>${(100*c/n).toFixed(1)}%</td><td class="m">${EN[i]||""}</td></tr>`);
+h+="</table><p>Pairs seen: "+n+(n<50?". This is too short for reliable frequency analysis.":".")+" Reciprocal pairs found: "+(rec.length?'<span class="m">'+rec.slice(0,8).join(", ")+"</span>":"none")+". Reciprocal pairs (AB and BA both present) are a Playfair fingerprint.</p>";o.innerHTML=h};
+</script>
+</body>
+</html>
